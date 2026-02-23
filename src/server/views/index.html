@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SpotifyBot</title>
+
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #0e0e10;
+        color: #efeff1;
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        padding: 2rem;
+      }
+
+      .layout {
+        width: 100%;
+        max-width: 720px;
+      }
+
+      .header { margin-bottom: 1.5rem; }
+      h1 { font-size: 1.5rem; }
+
+      .alert {
+        padding: 0.75rem 1rem;
+        border-radius: 8px;
+        font-size: 0.9rem;
+        margin-bottom: 1.25rem;
+      }
+
+      .alert-success { background: #1a472a; color: #4ade80; }
+      .alert-error { background: #450a0a; color: #f87171; }
+
+      .panel {
+        background: #18181b;
+        border-radius: 12px;
+        padding: 1.5rem;
+        border: 1px solid #2d2d35;
+        margin-bottom: 1.5rem;
+      }
+
+      .panel:last-child { margin-bottom: 0; }
+
+      .panel-title {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #adadb8;
+        margin-bottom: 1rem;
+      }
+
+      /* STATUS */
+
+      .status-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.6rem 0;
+        border-bottom: 1px solid #2d2d35;
+      }
+
+      .status-row:last-child { border-bottom: none; }
+
+      .status-label { font-size: 0.9rem; }
+
+      .status-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+      }
+
+      .badge {
+        padding: 0.2rem 0.55rem;
+        border-radius: 20px;
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+
+      .badge.ok   { background: #1a472a; color: #4ade80; }
+      .badge.err  { background: #450a0a; color: #f87171; }
+      .badge.live { background: #1a1a3e; color: #818cf8; }
+
+      /* INLINE BUTTONS */
+
+      .link-btn {
+        font-size: 0.72rem;
+        padding: 0.25rem 0.55rem;
+        border-radius: 6px;
+        text-decoration: none;
+        background: #2d2d35;
+        color: #efeff1;
+        font-weight: 600;
+        transition: background 0.15s;
+      }
+
+      .link-btn:hover { background: #3d3d45; }
+
+      .link-btn.primary {
+        background: #1db954;
+        color: #000;
+      }
+
+      .link-btn.danger {
+        background: transparent;
+        border: 1px solid #7f1d1d;
+        color: #f87171;
+      }
+
+      /* NOW PLAYING */
+
+      .now-playing-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+        margin-top: 0.5rem;
+      }
+
+      .np-label {
+        font-size: 0.75rem;
+        color: #adadb8;
+        margin-bottom: 0.2rem;
+      }
+
+      .np-value { font-size: 0.9rem; }
+
+      /* SETTINGS */
+
+      .field { margin-bottom: 1rem; }
+
+      .field label {
+        display: block;
+        font-size: 0.85rem;
+        color: #adadb8;
+        margin-bottom: 0.35rem;
+      }
+
+      .field input {
+        width: 100%;
+        background: #0e0e10;
+        border: 1px solid #2d2d35;
+        border-radius: 6px;
+        padding: 0.6rem 0.75rem;
+        color: #efeff1;
+        font-size: 0.95rem;
+      }
+
+      .field input:focus {
+        outline: none;
+        border-color: #9146ff;
+      }
+
+      .save-btn {
+        background: #2d2d35;
+        color: #efeff1;
+        padding: 0.6rem 1.25rem;
+        border: none;
+        border-radius: 6px;
+        font-size: 0.9rem;
+        cursor: pointer;
+        font-weight: 600;
+        width: 100%;
+        margin-top: 0.5rem;
+      }
+
+      .save-btn:hover { background: #3d3d45; }
+    </style>
+  </head>
+
+  <body>
+    <div class="layout">
+
+      <div class="header">
+        <h1>🎵 SpotifyBot</h1>
+      </div>
+
+      <% if (flash.success) { %>
+        <div class="alert alert-success"><%= flash.success %></div>
+      <% } %>
+
+      <% if (flash.error) { %>
+        <div class="alert alert-error"><%= flash.error %></div>
+      <% } %>
+
+      <!-- STATUS -->
+      <div class="panel">
+        <div class="panel-title">Status</div>
+
+        <div class="status-row">
+          <span class="status-label">Spotify</span>
+          <div class="status-actions">
+            <span class="badge <%= status.spotifyAuthed ? 'ok' : 'err' %>">
+              <%= status.spotifyAuthed ? 'Connected' : 'Not linked' %>
+            </span>
+
+            <% if (status.spotifyAuthed) { %>
+              <a href="/auth/spotify" class="link-btn">Re-link</a>
+              <a href="/auth/spotify/revoke"
+                 class="link-btn danger"
+                 onclick="return confirm('Unlink Spotify?')">Unlink</a>
+            <% } else { %>
+              <a href="/auth/spotify" class="link-btn primary">Link</a>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="status-row">
+          <span class="status-label">Bot</span>
+          <div class="status-actions">
+            <span class="badge <%= status.botAuthed ? 'ok' : 'err' %>">
+              <%= status.botAuthed ? 'Connected' : 'Not linked' %>
+            </span>
+
+            <% if (status.botAuthed) { %>
+              <a href="/auth/twitch/bot" class="link-btn">Re-link</a>
+              <a href="/auth/twitch/bot/revoke"
+                 class="link-btn danger"
+                 onclick="return confirm('Unlink bot account?')">Unlink</a>
+            <% } else { %>
+              <a href="/auth/twitch/bot" class="link-btn primary">Link</a>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="status-row">
+          <span class="status-label">Stream</span>
+          <span class="badge <%= status.isLive ? 'live' : 'err' %>">
+            <%= status.isLive ? 'LIVE' : 'Offline' %>
+          </span>
+        </div>
+      </div>
+
+      <!-- NOW PLAYING -->
+      <% if (status.spotifyAuthed && status.botAuthed) { %>
+      <div class="panel">
+        <div class="panel-title">Now Playing</div>
+
+        <div class="now-playing-grid">
+          <div>
+            <div class="np-label">Channel</div>
+            <div class="np-value">
+              <%= status.channel ? '#' + status.channel : '—' %>
+            </div>
+          </div>
+
+          <div>
+            <div class="np-label">Last Announced</div>
+            <div class="np-value"><%= status.lastTrack || '—' %></div>
+          </div>
+        </div>
+      </div>
+      <% } %>
+
+      <!-- SETTINGS -->
+      <div class="panel">
+        <div class="panel-title">Settings</div>
+
+        <form action="/settings" method="POST">
+          <div class="field">
+            <label>Twitch channel to announce in</label>
+            <input
+              type="text"
+              name="twitch_channel"
+              value="<%= settings.twitchChannel %>"
+              placeholder="channelname (no #)"
+            />
+          </div>
+
+          <button type="submit" class="save-btn">Save Settings</button>
+        </form>
+      </div>
+
+    </div>
+  </body>
+</html>

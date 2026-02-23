@@ -1,0 +1,110 @@
+import Database from "better-sqlite3";
+import path from "path";
+import fs from "fs";
+import { config } from "../config";
+
+export interface TokenRow {
+  service: string;
+  access_token: string;
+  refresh_token: string | null;
+  expires_at: number; // Unix ms
+  scope: string | null;
+  token_type: string | null;
+}
+
+export interface SettingRow {
+  key: string;
+  value: string;
+}
+
+let _db: Database.Database | null = null;
+
+export function getDb(): Database.Database {
+  if (_db) return _db;
+
+  // Ensure data directory exists
+  const dir = path.dirname(config.dbPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+
+  _db = new Database(config.dbPath);
+
+  // WAL mode for better concurrent read performance
+  _db.pragma("journal_mode = WAL");
+  _db.pragma("foreign_keys = ON");
+
+  migrate(_db);
+  return _db;
+}
+
+function migrate(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS tokens (
+      service       TEXT PRIMARY KEY,
+      access_token  TEXT NOT NULL,
+      refresh_token TEXT,
+      expires_at    INTEGER NOT NULL,
+      scope         TEXT,
+      token_type    TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `);
+}
+
+// ─── Token helpers ────────────────────────────────────────────────────────────
+
+type TokenService = "spotify" | "twitch_bot";
+
+export function saveToken(
+  service: TokenService,
+  data: Omit<TokenRow, "service">
+): void {
+  const db = getDb();
+  db.prepare(`
+    INSERT INTO tokens (service, access_token, refresh_token, expires_at, scope, token_type)
+    VALUES (@service, @access_token, @refresh_token, @expires_at, @scope, @token_type)
+    ON CONFLICT(service) DO UPDATE SET
+      access_token  = excluded.access_token,
+      refresh_token = excluded.refresh_token,
+      expires_at    = excluded.expires_at,
+      scope         = excluded.scope,
+      token_type    = excluded.token_type
+  `).run({ service, ...data });
+}
+
+export function getToken(
+  service: TokenService
+): TokenRow | undefined {
+  const db = getDb();
+  return db
+    .prepare(`SELECT * FROM tokens WHERE service = ?`)
+    .get(service) as TokenRow | undefined;
+}
+
+export function clearToken(service: TokenService): void {
+  const db = getDb();
+  db.prepare(`DELETE FROM tokens WHERE service = ?`).run(service);
+}
+
+// ─── Settings helpers ─────────────────────────────────────────────────────────
+
+export function setSetting(key: string, value: string): void {
+  const db = getDb();
+  db.prepare(`
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `).run(key, value);
+}
+
+export function getSetting(key: string): string | undefined {
+  const db = getDb();
+  const row = db
+    .prepare(`SELECT value FROM settings WHERE key = ?`)
+    .get(key) as SettingRow | undefined;
+  return row?.value;
+}
