@@ -1,11 +1,6 @@
 import { getCurrentlyPlaying, isSpotifyAuthed, SpotifyTrack } from "./spotify";
 import { getToken } from "../db/database";
-import {
-  getStreamInfo,
-  isTwitchAuthed,
-  sendMessage,
-  disconnectTmi,
-} from "./twitch";
+import {getStreamInfo, isTwitchAuthed, sendMessage, disconnectTmi } from "./twitch";
 import { getSetting } from "../db/database";
 import { config } from "../config";
 
