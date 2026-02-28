@@ -17,6 +17,12 @@ export interface SettingRow {
   value: string;
 }
 
+export interface CollaboratorRow {
+  spotify_user_id: string;
+  display_name: string;
+  updated_at: number; // Unix ms
+}
+
 let _db: Database.Database | null = null;
 
 export function getDb(): Database.Database {
@@ -52,6 +58,12 @@ function migrate(db: Database.Database): void {
     CREATE TABLE IF NOT EXISTS settings (
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS collaborators (
+      spotify_user_id TEXT PRIMARY KEY,
+      display_name    TEXT NOT NULL,
+      updated_at      INTEGER NOT NULL
     );
   `);
 }
@@ -107,4 +119,43 @@ export function getSetting(key: string): string | undefined {
     .prepare(`SELECT value FROM settings WHERE key = ?`)
     .get(key) as SettingRow | undefined;
   return row?.value;
+}
+
+// ─── Collaborator helpers ─────────────────────────────────────────────────────
+
+export function saveCollaborator(
+  spotifyUserId: string,
+  displayName: string
+): void {
+  const db = getDb();
+  db.prepare(`
+    INSERT INTO collaborators (spotify_user_id, display_name, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(spotify_user_id) DO UPDATE SET
+      display_name = excluded.display_name,
+      updated_at   = excluded.updated_at
+  `).run(spotifyUserId, displayName, Date.now());
+}
+
+export function getCollaborator(
+  spotifyUserId: string
+): CollaboratorRow | undefined {
+  const db = getDb();
+  return db
+    .prepare(`SELECT * FROM collaborators WHERE spotify_user_id = ?`)
+    .get(spotifyUserId) as CollaboratorRow | undefined;
+}
+
+export function deleteCollaborator(spotifyUserId: string): void {
+  const db = getDb();
+  db.prepare(`DELETE FROM collaborators WHERE spotify_user_id = ?`).run(
+    spotifyUserId
+  );
+}
+
+export function listCollaborators(): CollaboratorRow[] {
+  const db = getDb();
+  return db
+    .prepare(`SELECT * FROM collaborators ORDER BY updated_at DESC`)
+    .all() as CollaboratorRow[];
 }

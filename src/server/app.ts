@@ -6,6 +6,7 @@ import { config } from "../config";
 import { getSetting, setSetting } from "../db/database";
 import { authRouter } from "./routes/auth";
 import { dashboardRouter } from "./routes/dashboard";
+import { collabRouter } from "./routes/collab";
 import ejs from "ejs";
 
 function getOrCreateSessionSecret(): string {
@@ -47,6 +48,7 @@ export function createApp(): express.Application {
   // Routes
   app.use("/auth", authRouter);
   app.use("/", dashboardRouter);
+  app.use("/collab", collabRouter);
 
   return app;
 }

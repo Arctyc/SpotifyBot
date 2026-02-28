@@ -17,10 +17,15 @@ export const config = {
     clientId: requireEnv("SPOTIFY_CLIENT_ID"),
     clientSecret: requireEnv("SPOTIFY_CLIENT_SECRET"),
     redirectUri: requireEnv("SPOTIFY_REDIRECT_URI"),
+    // Separate redirect URI so the collab flow never collides with the
+    // main user's callback.
+    collabRedirectUri: requireEnv("SPOTIFY_COLLAB_REDIRECT_URI"),
     scopes: [
       "user-read-currently-playing",
       "user-read-playback-state",
     ],
+    // Collab users only need identity — we just want their user id.
+    collabScopes: [], // Does this need user-read-private?
   },
 
   twitch: {
