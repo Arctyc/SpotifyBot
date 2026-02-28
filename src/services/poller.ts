@@ -1,7 +1,6 @@
-import { getCurrentlyPlaying, isSpotifyAuthed, SpotifyTrack } from "./spotify";
-import { getToken } from "../db/database";
-import {getStreamInfo, isTwitchAuthed, sendMessage, disconnectTmi } from "./twitch";
-import { getSetting } from "../db/database";
+import { getCurrentlyPlaying, isSpotifyAuthed, SpotifyTrack, getPlaylistTrackAddedBy } from "./spotify";
+import { getToken, getCollaborator, getSetting, seedUnlinkedCollaborator } from "../db/database";
+import { getStreamInfo, isTwitchAuthed, sendMessage, disconnectTmi } from "./twitch";
 import { config } from "../config";
 
 interface PollerState {
@@ -22,11 +21,53 @@ const state: PollerState = {
   running: false,
 };
 
+// ─── "Added by" lookup ────────────────────────────────────────────────────────
+
+async function resolveAddedBy(trackId: string): Promise<string | null> {
+  const playlistId = getSetting("spotify_playlist_id");
+  if (!playlistId) return null;
+
+  try {
+    const spotifyUserId = await getPlaylistTrackAddedBy(playlistId, trackId);
+    if (!spotifyUserId) return null;
+
+    const collab = getCollaborator(spotifyUserId);
+
+    if (!collab) {
+      // First time we've seen this user — seed a placeholder so they show up
+      // in the DB and can be claimed via the collab page.
+      seedUnlinkedCollaborator(spotifyUserId);
+      console.log(`[Poller] Seeded unlinked collaborator: ${spotifyUserId}`);
+      return null;
+    }
+
+    // Only announce if the user has actually set a display name
+    if (!collab.linked) return null;
+
+    return collab.display_name;
+  } catch (err: any) {
+    // Surface Spotify's actual error message, not just the axios wrapper
+    if (err.response?.data) {
+      console.error(
+        "[Poller] Spotify API error resolving added_by:",
+        JSON.stringify(err.response.data, null, 2)
+      );
+    } else {
+      console.error("[Poller] Error resolving added_by:", err.message);
+    }
+    return null;
+  }
+}
+
 // ─── Message formatting ───────────────────────────────────────────────────────
 
-function formatAnnouncement(track: SpotifyTrack): string {
+function formatAnnouncement(track: SpotifyTrack, addedBy: string | null): string {
   const artists = track.artists.join(", ");
-  return `🎵 Now Playing: ${artists} - ${track.name}`;
+  let message = `🎵 Now Playing: ${artists} - ${track.name}`;
+  if (addedBy) {
+    message += ` - Added by ${addedBy}`;
+  }
+  return message;
 }
 
 // ─── Core polling ─────────────────────────────────────────────────────────────
@@ -51,7 +92,13 @@ async function pollSpotify(): Promise<void> {
     state.lastTrackId = track.id;
     state.lastTrackName = track.name;
 
-    const message = formatAnnouncement(track);
+    // Look up who added this track to the playlist
+    const addedBy = await resolveAddedBy(track.id);
+    if (addedBy) {
+      console.log(`[Poller] Track added by: ${addedBy}`);
+    }
+
+    const message = formatAnnouncement(track, addedBy);
     await sendMessage(channel, message);
     console.log(`[Poller] Announced to #${channel}: ${message}`);
   } catch (err) {
@@ -131,6 +178,8 @@ export function getPollerStatus(): {
   spotifyAuthed: boolean;
   botAuthed: boolean;
   channel: string;
+  playlistId: string;
+  playlistName: string;
 } {
   return {
     running: state.running,
@@ -139,5 +188,7 @@ export function getPollerStatus(): {
     spotifyAuthed: isSpotifyAuthed(),
     botAuthed: !!getToken("twitch_bot"),
     channel: getSetting("twitch_channel") || config.twitch.channel,
+    playlistId: getSetting("spotify_playlist_id") || "",
+    playlistName: getSetting("spotify_playlist_name") || "",
   };
 }

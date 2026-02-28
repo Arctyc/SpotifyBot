@@ -154,6 +154,12 @@
         border-color: #9146ff;
       }
 
+      .field .hint {
+        font-size: 0.75rem;
+        color: #71717a;
+        margin-top: 0.3rem;
+      }
+
       .save-btn {
         background: #2d2d35;
         color: #efeff1;
@@ -251,6 +257,19 @@
             <div class="np-label">Last Announced</div>
             <div class="np-value"><%= status.lastTrack || '—' %></div>
           </div>
+
+          <div>
+            <div class="np-label">Playlist</div>
+            <div class="np-value">
+              <% if (settings.playlistName) { %>
+                <%= settings.playlistName %>
+              <% } else if (settings.playlistId) { %>
+                <span style="color: #71717a;">ID: <%= settings.playlistId %></span>
+              <% } else { %>
+                —
+              <% } %>
+            </div>
+          </div>
         </div>
       </div>
       <% } %>
@@ -268,6 +287,22 @@
               value="<%= settings.twitchChannel %>"
               placeholder="channelname (no #)"
             />
+          </div>
+
+          <div class="field">
+            <label>Spotify Playlist ID</label>
+            <input
+              type="text"
+              name="spotify_playlist_id"
+              value="<%= settings.playlistId %>"
+              placeholder="e.g. 37i9dQZF1DXcBWIGoYBM5M"
+            />
+            <div class="hint">
+              The ID from the playlist URL. Used to credit who added each track.
+              <% if (settings.playlistName) { %>
+                <br/>Currently tracking: <strong><%= settings.playlistName %></strong>
+              <% } %>
+            </div>
           </div>
 
           <button type="submit" class="save-btn">Save Settings</button>

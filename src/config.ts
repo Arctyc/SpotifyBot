@@ -10,7 +10,8 @@ function requireEnv(key: string): string {
 }
 
 export const config = {
-  port: parseInt(process.env.PORT ?? "3000", 10),
+  port: parseInt(process.env.PORT ?? "5076", 10),
+  collabPort: parseInt(process.env.COLLAB_PORT ?? "50777", 10),
   baseUrl: requireEnv("BASE_URL"),
 
   spotify: {
@@ -20,7 +21,13 @@ export const config = {
     scopes: [
       "user-read-currently-playing",
       "user-read-playback-state",
+      "playlist-read-private",
+      "playlist-read-collaborative",
     ],
+
+    collabRedirectUri: requireEnv("SPOTIFY_COLLAB_REDIRECT_URI"),
+    // Collab users only need identity — we just want their user id.
+    collabScopes: [], // Does this need user-read-private?
   },
 
   twitch: {

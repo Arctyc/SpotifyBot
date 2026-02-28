@@ -1,4 +1,4 @@
-import { createApp } from "./server/app";
+import { createAdminApp, createCollabApp } from "./server/app";
 import { startPoller, stopPoller } from "./services/poller";
 import { getDb, getSetting, setSetting } from "./db/database";
 import { config } from "./config";
@@ -15,18 +15,26 @@ function ensureSessionSecret(): string {
 }
 
 async function main(): Promise<void> {
-  // Ensure DB is initialised on startup
   getDb();
+  ensureSessionSecret();
   console.log("[Boot] Database ready");
 
-  // Start web server
-  const app = createApp();
-  const server = app.listen(config.port, () => {
-    console.log(`[Boot] Web server listening on port ${config.port}`);
-    console.log(`[Boot] Dashboard: ${config.baseUrl}`);
+  // ─── Admin server (private) ────────────────────────────────────────────────
+  // Binding to 127.0.0.1 means it's ONLY reachable from the local machine.
+  // Use a reverse proxy with IP whitelisting, or an SSH tunnel, to access it.
+  const adminApp = createAdminApp();
+  const adminServer = adminApp.listen(config.port, "127.0.0.1", () => {
+    console.log(`[Boot] Admin dashboard on ${config.baseUrl}:${config.port}`);
   });
 
-  // Start the polling orchestrator
+  // ─── Collab server (public) ────────────────────────────────────────────────
+  // Bind to 0.0.0.0 (or leave host unspecified) so your reverse proxy /
+  // tunnel can reach it and expose it publicly.
+  const collabApp = createCollabApp();
+  const collabServer = collabApp.listen(config.collabPort, () => {
+    console.log(`[Boot] Collab dashboard on ${config.baseUrl}:${config.collabPort}`);
+  });
+
   startPoller();
   console.log("[Boot] Poller started");
 
@@ -34,11 +42,11 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`\n[Shutdown] Received ${signal}`);
     stopPoller();
-    server.close(() => {
-      console.log("[Shutdown] HTTP server closed");
+    adminServer.close(() => console.log("[Shutdown] Admin server closed"));
+    collabServer.close(() => {
+      console.log("[Shutdown] Collab server closed");
       process.exit(0);
     });
-    // Force-exit after 5s if something hangs
     setTimeout(() => process.exit(1), 5000);
   };
 
