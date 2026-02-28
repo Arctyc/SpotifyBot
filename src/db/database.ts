@@ -19,7 +19,8 @@ export interface SettingRow {
 
 export interface CollaboratorRow {
   spotify_user_id: string;
-  display_name: string;
+  display_name: string | null;
+  linked: 0 | 1; // 1 = user has set their own display name via collab page; 0 = auto-seeded from playlist
   updated_at: number; // Unix ms
 }
 
@@ -62,10 +63,45 @@ function migrate(db: Database.Database): void {
 
     CREATE TABLE IF NOT EXISTS collaborators (
       spotify_user_id TEXT PRIMARY KEY,
-      display_name    TEXT NOT NULL,
+      display_name    TEXT,
+      linked          INTEGER NOT NULL DEFAULT 0,
       updated_at      INTEGER NOT NULL
     );
   `);
+
+  // Migrate existing databases that predate the `linked` column, or that had
+  // display_name as NOT NULL. We recreate the table inside a transaction so
+  // existing data is preserved.
+  const cols = (db.prepare(`PRAGMA table_info(collaborators)`).all() as any[]).map(r => r.name);
+
+  if (!cols.includes("linked") || hasNotNullDisplayName(db)) {
+    db.exec(`
+      BEGIN;
+      ALTER TABLE collaborators RENAME TO collaborators_old;
+      CREATE TABLE collaborators (
+        spotify_user_id TEXT PRIMARY KEY,
+        display_name    TEXT,
+        linked          INTEGER NOT NULL DEFAULT 0,
+        updated_at      INTEGER NOT NULL
+      );
+      INSERT INTO collaborators (spotify_user_id, display_name, linked, updated_at)
+        SELECT
+          spotify_user_id,
+          display_name,
+          COALESCE(linked, 0),
+          updated_at
+        FROM collaborators_old;
+      DROP TABLE collaborators_old;
+      COMMIT;
+    `);
+  }
+}
+
+function hasNotNullDisplayName(db: Database.Database): boolean {
+  const rows = db.prepare(`PRAGMA table_info(collaborators)`).all() as any[];
+  const col = rows.find(r => r.name === "display_name");
+  // notnull = 1 means the column has a NOT NULL constraint
+  return col ? col.notnull === 1 : false;
 }
 
 // ─── Token helpers ────────────────────────────────────────────────────────────
@@ -129,12 +165,27 @@ export function saveCollaborator(
 ): void {
   const db = getDb();
   db.prepare(`
-    INSERT INTO collaborators (spotify_user_id, display_name, updated_at)
-    VALUES (?, ?, ?)
+    INSERT INTO collaborators (spotify_user_id, display_name, linked, updated_at)
+    VALUES (?, ?, 1, ?)
     ON CONFLICT(spotify_user_id) DO UPDATE SET
       display_name = excluded.display_name,
+      linked       = 1,
       updated_at   = excluded.updated_at
   `).run(spotifyUserId, displayName, Date.now());
+}
+
+/**
+ * Seed an unlinked entry for a Spotify user ID seen in the playlist but not
+ * yet registered via the collab page. Will NOT overwrite an existing linked
+ * entry so a user can't accidentally lose their display name.
+ */
+export function seedUnlinkedCollaborator(spotifyUserId: string): void {
+  const db = getDb();
+  db.prepare(`
+    INSERT INTO collaborators (spotify_user_id, display_name, linked, updated_at)
+    VALUES (?, NULL, 0, ?)
+    ON CONFLICT(spotify_user_id) DO NOTHING
+  `).run(spotifyUserId, Date.now());
 }
 
 export function getCollaborator(

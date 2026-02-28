@@ -38,7 +38,7 @@ collabRouter.get("/status", (req, res) => {
   res.json({
     linked: !!spotifyUserId,
     spotifyDisplayName: sess[SESSION_KEYS.spotifyDisplayName] ?? null,
-    currentDisplayName: existing?.display_name ?? null,
+    currentDisplayName: existing?.linked ? existing.display_name : null,
     flash: flash ?? null,
   });
 });

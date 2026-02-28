@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, {AxiosResponse} from "axios";
 import { config } from "../config";
 import { saveToken, getToken } from "../db/database";
 
@@ -33,6 +33,32 @@ interface SpotifyCurrentlyPlayingResponse {
     external_urls: { spotify: string };
   };
   currently_playing_type: string;
+}
+
+interface SpotifyPlaylistTrackItem {
+  added_by: {
+    id: string;
+    type: string;
+    uri: string;
+  };
+  item: {
+    id: string;
+    name: string;
+  } | null;
+}
+
+interface SpotifyPlaylistTracksResponse {
+  items: SpotifyPlaylistTrackItem[];
+  next: string | null;
+  total: number;
+}
+
+interface SpotifyPlaylistResponse {
+  id: string;
+  name: string;
+  description: string | null;
+  owner: { id: string; display_name: string | null };
+  tracks: { total: number };
 }
 
 // ─── OAuth ────────────────────────────────────────────────────────────────────
@@ -168,12 +194,86 @@ export function isSpotifyAuthed(): boolean {
   return !!getToken("spotify");
 }
 
+// ─── Playlist API calls ──────────────────────────────────────────────────────
+
+/**
+ * Look up who added a specific track to a playlist.
+ * Returns the Spotify user ID of the person who added it, or null if not found.
+ *
+ * The Spotify API returns paginated results, so we walk through pages until
+ * we find the track or run out of items.
+ */
+export async function getPlaylistTrackAddedBy(
+  playlistId: string,
+  trackId: string
+): Promise<string | null> {
+  let token = await getValidAccessToken();
+  let url: string | null =
+    `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/items?limit=100`;
+
+  while (url) {
+    let response: AxiosResponse<SpotifyPlaylistTracksResponse> = await axios.get<SpotifyPlaylistTracksResponse>(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      validateStatus: (s) => s === 200 || s === 401,
+    });
+
+    if (response.status === 401) {
+      token = await refreshAccessToken();
+      response = await axios.get<SpotifyPlaylistTracksResponse>(url, {
+        headers: { Authorization: `Bearer ${token}` },
+        validateStatus: (s) => s === 200,
+      });
+    }
+
+    for (const playlistItem of response.data.items) {
+      if (playlistItem.item?.id === trackId) {
+        return playlistItem.added_by?.id ?? null;
+      }
+    }
+
+    url = response.data.next;
+  }
+
+  console.log("[Spotify Added By:] Returning None...");
+  return null;
+}
+
+/**
+ * Fetch the playlist name for display in the dashboard.
+ * Returns null if the playlist can't be found or accessed.
+ */
+export async function getPlaylistName(
+  playlistId: string
+): Promise<string | null> {
+  let token = await getValidAccessToken();
+  const fields = "id,name";
+  const url = `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}?fields=${encodeURIComponent(fields)}`;
+
+  try {
+    let response = await axios.get<SpotifyPlaylistResponse>(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      validateStatus: (s) => s === 200 || s === 401 || s === 404,
+    });
+
+    if (response.status === 401) {
+      token = await refreshAccessToken();
+      response = await axios.get<SpotifyPlaylistResponse>(url, {
+        headers: { Authorization: `Bearer ${token}` },
+        validateStatus: (s) => s === 200 || s === 404,
+      });
+    }
+
+    if (response.status === 200) {
+      return response.data.name;
+    }
+  } catch (err) {
+    console.error("[Spotify] Error fetching playlist name:", err);
+  }
+
+  return null;
+}
+
 // ─── Collaborator OAuth (ephemeral, identity only) ────────────────────────────
-//
-// This flow is entirely separate from the main user's flow above. It uses a
-// distinct redirect URI, exchanges the code for a short-lived access token,
-// hits /v1/me once to get the user's Spotify ID, and then discards the token.
-// Nothing is persisted to the tokens table.
 
 interface SpotifyMeResponse {
   id: string;
@@ -192,9 +292,6 @@ export function buildCollabAuthUrl(state: string): string {
     redirect_uri: config.spotify.collabRedirectUri,
     state,
     scope: config.spotify.collabScopes.join(" "),
-    // show_dialog ensures a returning collaborator on the same browser can
-    // confirm which Spotify account they're linking rather than being
-    // silently auto-approved.
     show_dialog: "true",
   });
   return `https://accounts.spotify.com/authorize?${params}`;
@@ -203,7 +300,6 @@ export function buildCollabAuthUrl(state: string): string {
 export async function exchangeCollabCode(
   code: string
 ): Promise<CollabIdentity> {
-  // 1. Exchange the auth code for a temporary access token
   const tokenParams = new URLSearchParams({
     grant_type: "authorization_code",
     code,
@@ -225,14 +321,11 @@ export async function exchangeCollabCode(
 
   const accessToken = tokenRes.data.access_token;
 
-  // 2. Fetch the user's identity
   const meRes = await axios.get<SpotifyMeResponse>(
     "https://api.spotify.com/v1/me",
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
 
-  // 3. Return identity — caller is responsible for persisting the mapping.
-  //    Token is dropped here; we never store collaborator refresh tokens.
   return {
     spotifyUserId: meRes.data.id,
     spotifyDisplayName: meRes.data.display_name,
