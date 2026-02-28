@@ -142,7 +142,7 @@
 
     <!-- Step 1: Not yet linked -->
     <div id="step-link" class="hidden">
-      <a href="/collab/auth/spotify" class="btn btn-primary">
+      <a href="/auth/spotify" class="btn btn-primary">
         Connect with Spotify
       </a>
     </div>
@@ -199,7 +199,7 @@
     }
 
     async function loadStatus() {
-      const res = await fetch("/collab/status");
+      const res = await fetch("/status");
       const data = await res.json();
 
       if (data.flash) {
@@ -233,7 +233,7 @@
       saveBtn.textContent = "Saving…";
 
       try {
-        const res = await fetch("/collab/display-name", {
+        const res = await fetch("/display-name", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -262,7 +262,7 @@
 
     unlinkBtn.addEventListener("click", async () => {
       clearFlash();
-      await fetch("/collab/unlink", {
+      await fetch("/unlink", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ deleteMapping: false }),

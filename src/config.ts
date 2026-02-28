@@ -10,7 +10,8 @@ function requireEnv(key: string): string {
 }
 
 export const config = {
-  port: parseInt(process.env.PORT ?? "3000", 10),
+  port: parseInt(process.env.PORT ?? "5076", 10),
+  collabPort: parseInt(process.env.COLLAB_PORT ?? "50777", 10),
   baseUrl: requireEnv("BASE_URL"),
 
   spotify: {

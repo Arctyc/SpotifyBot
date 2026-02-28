@@ -21,12 +21,12 @@ const SESSION_KEYS = {
 // ─── Views / Status ───────────────────────────────────────────────────────────
 
 // Serve the collaborator dashboard HTML
-collabRouter.get("/", (_req: Request, res: Response) => {
+collabRouter.get("/", (_req, res) => {
   res.sendFile(path.join(__dirname, "..", "views", "collab.html"));
 });
 
 // JSON status for the frontend to poll on load
-collabRouter.get("/status", (req: Request, res: Response) => {
+collabRouter.get("/status", (req, res) => {
   const sess = req.session as any;
 
   const flash = sess.collabFlash;
@@ -45,17 +45,15 @@ collabRouter.get("/status", (req: Request, res: Response) => {
 
 // ─── OAuth flow ───────────────────────────────────────────────────────────────
 
-// Step 1: kick off Spotify auth
-collabRouter.get("/auth/spotify", (req: Request, res: Response) => {
+// Spotify auth
+collabRouter.get("/auth/spotify", (req, res) => {
   const state = crypto.randomBytes(16).toString("hex");
   (req.session as any)[SESSION_KEYS.oauthState] = state;
   res.redirect(spotifyService.buildCollabAuthUrl(state));
 });
 
-// Step 2: Spotify redirects here; verify state, fetch identity, stash in session
-collabRouter.get(
-  "/auth/spotify/callback",
-  async (req: Request, res: Response): Promise<void> => {
+// Redirect
+collabRouter.get("/auth/spotify/callback", async (req, res) => {
     const { code, state, error } = req.query;
     const sess = req.session as any;
 
@@ -64,21 +62,19 @@ collabRouter.get(
 
     if (error) {
       sess.collabFlash = { error: `Spotify auth error: ${error}` };
-      res.redirect("/collab");
+       res.redirect("/")
       return;
     }
 
     if (!state || state !== expectedState) {
       sess.collabFlash = { error: "Invalid OAuth state. Please try again." };
-      res.redirect("/collab");
+       res.redirect("/")
       return;
     }
 
     try {
       const identity = await spotifyService.exchangeCollabCode(code as string);
 
-      // Identity lives only in the session — each collaborator's browser
-      // holds its own session, so concurrent users never collide.
       sess[SESSION_KEYS.spotifyUserId] = identity.spotifyUserId;
       sess[SESSION_KEYS.spotifyDisplayName] = identity.spotifyDisplayName;
 
@@ -92,13 +88,13 @@ collabRouter.get(
       };
     }
 
-    res.redirect("/collab");
+     res.redirect("/")
   }
 );
 
 // ─── Display name submission ──────────────────────────────────────────────────
 
-collabRouter.post("/display-name", (req: Request, res: Response) => {
+collabRouter.post("/display-name", (req, res) => {
   const sess = req.session as any;
   const spotifyUserId: string | undefined = sess[SESSION_KEYS.spotifyUserId];
 
@@ -138,7 +134,7 @@ collabRouter.post("/display-name", (req: Request, res: Response) => {
 
 // ─── Unlink (clears session + optionally DB row) ──────────────────────────────
 
-collabRouter.post("/unlink", (req: Request, res: Response) => {
+collabRouter.post("/unlink", (req, res) => {
   const sess = req.session as any;
   const spotifyUserId: string | undefined = sess[SESSION_KEYS.spotifyUserId];
 
