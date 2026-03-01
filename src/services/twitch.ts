@@ -146,7 +146,7 @@ export async function getStreamInfo(
     );
 
     const stream = data.data[0];
-    if (!stream || stream.type !== "live") return { isLive: true }; // HACK:
+    if (!stream || stream.type !== "live") return { isLive: false };
     return { isLive: true, title: stream.title };
 
   } catch (err) {
